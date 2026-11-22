@@ -71,7 +71,10 @@
   ],
   "packageRules": [
     {
-      "description": "Each of these moves a pin Renovate cannot write: GitHub's tarball SHA-256 in components/<name>/sha256. Until a pins bot writes them (.superpowers/QUEUE.md), the build fails at the fetch, naming the digest it got; write it on the branch by hand.",
+      "description": "Each of these moves a pin Renovate cannot write: GitHub's tarball SHA-256 in components/<name>/sha256. The pins bot (.github/workflows/pins-bot.yml) writes it on the branch. A new cctools-port or libdispatch commit is a fix to code that ships, so a person merges it.",
+      "prBodyNotes": [
+        "The tarball SHA-256 is written on this branch by .github/workflows/pins-bot.yml. If that bot failed, run `sh build/pin-source-tarball.sh <cctools-port|libdispatch>` on this branch and commit components/<name>/sha256."
+      ],
       "matchDepNames": [
         "cctools-port",
         "swift-corelibs-libdispatch"
