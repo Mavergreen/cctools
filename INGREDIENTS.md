@@ -47,7 +47,6 @@ clang-22's locked Ubuntu 22.04 container, through `build/build-release.sh`, and 
   so xar and llvm-config.
 - **Mac, x86_64:** for Mac OS X 10.9, against the 10.9 SDK, with clang22's cfgs on: they bring
   Recaulk's headers and `librecaulk.a`, and clang22's own libc++, which ld64's C++20 needs.
-  `build/dispatch-standin.h` is force-included (see Conformance deviations).
 - **Mac, arm64:** for macOS 11, against the 11.3 SDK and its own libc++, with the cfgs off (they target
   x86_64 10.9, and clang22's runtimes are x86_64 only), on Linux or a modern Mac: the 10.9 clang22 has
   no AArch64 backend.
@@ -118,7 +117,3 @@ repackage cut deliberately (`workflow_dispatch` with `local_release=true`).
 - shipyard-cmake-only:build/build-libdispatch.sh: the Linux build configures libdispatch with the
   Ubuntu CMake locked in `build/linux/packages.lock`; the cmake product has only Mac host binaries.
   Reconsider when a Linux cmake product exists.
-- debt:build/dispatch-standin.h: ld64-957.1 uses `DISPATCH_APPLY_AUTO` and `dispatch_queue_global_t`,
-  which the 10.9 SDK lacks. Recaulk's `<dispatch/dispatch.h>` carries both from its next release
-  (c2dd7a1); `tests/dispatch-standin-test.sh` fails once the pinned clang22 brings it, and then the
-  stand-in is deleted.
