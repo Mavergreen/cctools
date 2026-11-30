@@ -90,6 +90,10 @@ distributor of modified Covered Code. `publish-release.yml` adds `SHA256SUMS` ov
 opt-in. `build/build-updater.sh` builds it with clang22, once per arch, and merges the two into one
 universal app. Its public key is the family's, in `updater/ed25519_key.pub`.
 
+## Versioning
+
+- port
+
 ## Declared state
 
 Not ingredients: the build scripts and `patches/` are this repo's own recipe. A change there is a
