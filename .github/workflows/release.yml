@@ -26,12 +26,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ver:
+  version-check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       version: ${{ steps.ver.outputs.full }}
       publish: ${{ steps.ver.outputs.release }}
+      mode: ${{ steps.ver.outputs.mode }}
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
@@ -40,38 +41,44 @@ jobs:
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           LOCAL_RELEASE: ${{ inputs.local_release }}
-          RECONCILE: ${{ inputs.reconcile }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          effective_local_release="$LOCAL_RELEASE"
-          if [ "$RECONCILE" = true ]; then effective_local_release=true; fi
-          mode="$(LOCAL_RELEASE="$effective_local_release" sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
-          out="$(sh build/version.sh "$mode")"
-          full="$(printf '%s\n' "$out" | sed -n 's/^FULL=//p')"
-          rel="$(printf '%s\n' "$out" | sed -n 's/^RELEASE=//p')"
-          [ -n "$full" ] || { echo "::error::version.sh gave no FULL= line: $out"; exit 1; }
+          mode="$(sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
+          full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product cctools --mode "$mode")"
+          minted=no; git rev-parse -q --verify "refs/tags/$full" >/dev/null && minted=yes
+          rel=no
           # spec: SKILL.md "Release workflow" -- only a push to main or an explicit dispatch publishes
           case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
-            push:refs/heads/main|workflow_dispatch:*) : ;;
-            *) rel=no ;;
+            push:refs/heads/main)
+              if [ "$mode" = local ] || [ "$minted" = no ]; then rel=yes; fi ;;
+            workflow_dispatch:*)
+              if [ "$mode" = local ] || [ "$minted" = no ]; then
+                rel=yes
+              else
+                # spec: SKILL.md "A release is a declared state, not an event" -- a dispatch that is not a
+                #       repackage publishes only a declared state no release carries yet, as N+1
+                digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
+                answer="$(sh "$SHIPYARD_SCRIPTS/release-needed.sh" --digest "$digest" --version "$full" --repo "$GITHUB_REPOSITORY")"
+                echo "release-needed: $answer"
+                if [ "$answer" = PUBLISH ]; then
+                  mode=local
+                  full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product cctools --mode "$mode")"
+                  rel=yes
+                fi
+              fi ;;
           esac
-          # spec: SKILL.md "A release is a declared state" -- a reconcile dispatch publishes only while no release carries this state
-          if [ "$rel" = yes ] && [ "$RECONCILE" = true ]; then
-            digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
-            answer="$(sh "$SHIPYARD_SCRIPTS/release-needed.sh" --digest "$digest" --version "$full")"
-            echo "release-needed: $answer"
-            [ "$answer" = PUBLISH ] || rel=no
-          fi
-          { echo "full=$full"; echo "release=$rel"; } >> "$GITHUB_OUTPUT"
-          echo "version=$full publish=$rel"
+          sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product cctools --version "$full" --sha "$GITHUB_SHA" \
+            --mode "$mode" --publishing "$rel"
+          { echo "full=$full"; echo "release=$rel"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"
+          echo "version=$full publish=$rel mode=$mode"
 
   build:
-    needs: ver
+    needs: version-check
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      V: ${{ needs.ver.outputs.version }}
+      V: ${{ needs.version-check.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
@@ -116,7 +123,7 @@ jobs:
           CL="$(sh build/fetch-clang22.sh)"
           { echo "LIPO=$CL/bin/llvm-lipo"; echo "OTOOL=$CL/bin/llvm-otool"; echo "NM=$CL/bin/llvm-nm"; } >> "$GITHUB_ENV"
       - name: Sign the pkg and write its feed
-        if: needs.ver.outputs.publish == 'yes'
+        if: needs.version-check.outputs.publish == 'yes'
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
           GH_TOKEN: ${{ github.token }}
@@ -128,7 +135,7 @@ jobs:
             --pkg-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/$V/cctools-$V.pkg" \
             --notes-file dist/RELEASE_NOTES.md --pkg "dist/cctools-$V.pkg" --min-os 10.9.5
       - name: Unsigned stand-in feed (never published)
-        if: needs.ver.outputs.publish != 'yes'
+        if: needs.version-check.outputs.publish != 'yes'
         run: sh "$SHIPYARD_SCRIPTS/stand-in-feeds.sh" dist "$V"
       - name: Artifact conformance
         run: |
@@ -136,7 +143,7 @@ jobs:
           facts="$(sh "$SHIPYARD_SCRIPTS/artifact-facts.sh" dist "$V")"
           printf '%s\n' "$facts" | sh "$SHIPYARD_SCRIPTS/check-artifact-conformance.sh"
       - name: The feed is an upgrade
-        if: needs.ver.outputs.publish == 'yes'
+        if: needs.version-check.outputs.publish == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh "$SHIPYARD_SCRIPTS/assert_appcast_upgradeable.sh" --appcast dist/cctools.xml --version "$V"
@@ -153,11 +160,11 @@ jobs:
         run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh"
 
   linux-smoke:
-    needs: [ver, build]
+    needs: [version-check, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      V: ${{ needs.ver.outputs.version }}
+      V: ${{ needs.version-check.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -171,7 +178,7 @@ jobs:
           CCT_STAGE=/ sh tests/smoke-test.sh
 
   vm-test:
-    needs: [ver, build]
+    needs: [version-check, build]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || startsWith(github.head_ref, 'renovate/')
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -186,7 +193,7 @@ jobs:
       - name: Install the pkg on Mac OS X 10.9, link a kext with it, and have the kernel load it
         uses: Mavergreen/mavericks-vm@v1
         env:
-          CCT_VERSION: ${{ needs.ver.outputs.version }}
+          CCT_VERSION: ${{ needs.version-check.outputs.version }}
         with:
           image-key: ${{ secrets.MAVERICKS_VM_KEY }}
           envs: CCT_VERSION
@@ -200,12 +207,12 @@ jobs:
             sudo CCT_STAGE=/ sh tests/kext-load-test.sh
 
   modern-smoke:
-    needs: [ver, build]
+    needs: [version-check, build]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || startsWith(github.head_ref, 'renovate/')
     runs-on: macos-26
     timeout-minutes: 20
     env:
-      V: ${{ needs.ver.outputs.version }}
+      V: ${{ needs.version-check.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -221,31 +228,35 @@ jobs:
           /usr/local/mavergreen/bin/ld -v 2>&1 | grep -q 'PROJECT:ld64-957.1'
 
   scan:
-    needs: [ver, build]
-    if: always() && needs.ver.outputs.publish == 'yes'
+    needs: [version-check, build]
+    if: always() && needs.version-check.outputs.publish == 'yes'
     permissions: { actions: read, contents: read }
     uses: Mavergreen/shipyard/.github/workflows/scan-for-key.yml@v1
     with: { artifact: mavergreen-cctools }
     secrets: { SPARKLE_PRIVATE_KEY: "${{ secrets.SPARKLE_PRIVATE_KEY }}" }
 
   publish:
-    needs: [ver, build, linux-smoke, vm-test, modern-smoke, scan]
-    if: needs.ver.outputs.publish == 'yes'
+    needs: [version-check, build, linux-smoke, vm-test, modern-smoke, scan]
+    if: needs.version-check.outputs.publish == 'yes'
     permissions: { contents: write }
     uses: Mavergreen/shipyard/.github/workflows/publish-release.yml@v1
-    with: { version: "${{ needs.ver.outputs.version }}", artifact: mavergreen-cctools }
+    with:
+      version: "${{ needs.version-check.outputs.version }}"
+      product: cctools
+      release-mode: "${{ needs.version-check.outputs.mode }}"
+      artifact: mavergreen-cctools
 
   retry:
-    needs: [ver, publish]
+    needs: [version-check, publish]
     if: always() && needs.publish.result == 'failure'
     permissions: { contents: read, actions: write }
     uses: Mavergreen/shipyard/.github/workflows/retry-release.yml@v1
-    with: { version: "${{ needs.ver.outputs.version }}" }
+    with: { version: "${{ needs.version-check.outputs.version }}" }
 
   required:
     name: required (release)
     if: always()
-    needs: [ver, build, linux-smoke, vm-test, modern-smoke, scan, publish, retry]
+    needs: [version-check, build, linux-smoke, vm-test, modern-smoke, scan, publish, retry]
     runs-on: ubuntu-latest
     steps:
       - uses: Mavergreen/shipyard/.github/actions/required-gate@v1

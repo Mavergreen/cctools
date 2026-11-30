@@ -51,14 +51,12 @@ if [ "$os" = Darwin ]; then
 fi
 
 # spec: INGREDIENTS.md "How cctools is built" -- one compiler line per variant, all from clang22
-standin=""; cfg_cppflags=""; cfg_libs=""; cxx_extra=""
+cfg_cppflags=""; cfg_libs=""; cxx_extra=""
 case "$variant" in
   mac-x86_64)
     prefix=/usr/local/mavergreen/cctools; host=x86_64-apple-darwin13
     # spec: INGREDIENTS.md "How cctools is built" -- the cfgs stay on, for Recaulk and clang22's own libc++
     flags="--target=x86_64-apple-macos10.9 -mmacosx-version-min=10.9 -isysroot $(sh "$SHIPYARD_SCRIPTS/fetch_sdk.sh")"
-    # spec: build/dispatch-standin.h -- until the pinned clang22's Recaulk names them
-    standin="-include $root/build/dispatch-standin.h"
     ;;
   mac-arm64)
     [ "$os/$(uname -r | cut -d. -f1)" != Darwin/13 ] || die "clang22 on Mac OS X 10.9 has no AArch64 backend; build mac-arm64 on a modern Mac or Linux"
@@ -102,7 +100,7 @@ case "$variant" in mac-*) ldflags="-Wl,-oso_prefix,." ;; *) ldflags="" ;; esac
     CC="$cc" CXX="$cxx" CPPFLAGS="$cfg_cppflags" CFLAGS="-O2$maps" CXXFLAGS="-O2$maps" LDFLAGS="$ldflags" LIBS="$cfg_libs" ) \
   > "$work/configure.log" 2>&1 || { tail -40 "$work/configure.log" >&2; die "configure failed ($work/configure.log)"; }
 jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu)"
-( cd "$work/obj" && if [ -n "$standin" ]; then hermetic make -j"$jobs" CPPFLAGS="$standin"; else hermetic make -j"$jobs"; fi ) > "$work/build.log" 2>&1 \
+( cd "$work/obj" && hermetic make -j"$jobs" ) > "$work/build.log" 2>&1 \
   || { grep -a 'error:' "$work/build.log" | head -20 >&2; tail -20 "$work/build.log" >&2; die "make failed ($work/build.log)"; }
 rm -rf "$work/inst"
 ( cd "$work/obj" && hermetic make install DESTDIR="$work/inst" ) > "$work/install.log" 2>&1 \
