@@ -11,6 +11,7 @@ ca-certificates=20260816ubuntu0.22.04.1
 cmake-data=3.22.1-1ubuntu1.22.04.2
 cmake=3.22.1-1ubuntu1.22.04.2
 coreutils=8.32-4.1ubuntu1.4
+cpio=2.13+dfsg-7ubuntu0.2
 cpp-12=12.3.0-1ubuntu1~22.04.3
 curl=7.81.0-1ubuntu1.30
 dash=0.5.11+git20210903+057cd650a4ed-3build1
