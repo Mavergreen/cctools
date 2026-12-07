@@ -37,6 +37,8 @@ if [ -d "$CCT_STAGE/usr/local/mavergreen/cctools" ]; then
     [ -L "$f" ] && continue
     "$otool_" -L "$f" | awk '/^\t/ { print $1 }' > "$w/deps"
     if grep -v -e '^/usr/lib/' -e '^/System/Library/' "$w/deps"; then fail "${f##*/} loads from outside the OS"; fi
+    # spec: INGREDIENTS.md "How cctools is built" -- ld64 finds libLTO by patch 0004, never by an LC_RPATH
+    if "$otool_" -l "$f" | grep -q LC_RPATH; then fail "${f##*/} carries an LC_RPATH"; fi
   done
 fi
 echo "PASS static: $T"

@@ -1,0 +1,49 @@
+diff -ru d/cctools/ld64/src/ld/parsers/lto_file.cpp e/cctools/ld64/src/ld/parsers/lto_file.cpp
+--- d/cctools/ld64/src/ld/parsers/lto_file.cpp	2026-12-07 16:11:34.000000000 -0500
++++ e/cctools/ld64/src/ld/parsers/lto_file.cpp	2026-12-07 16:11:34.000000000 -0500
+@@ -20,6 +20,9 @@
+  * limitations under the License.
+  *
+  * @APPLE_LICENSE_HEADER_END@
++ *
++ * Modified 2026-12-07 by Mavergreen (https://github.com/Mavergreen/cctools): with no -lto_library, libLTO is
++ * looked for beside this ld's own install (<root>/clang22/lib), then under /usr/local/mavergreen/clang22/lib.
+  */
+ 
+ #ifdef LTO_SUPPORT
+@@ -36,7 +39,7 @@
+ #include <errno.h>
+ #include <pthread.h> // ld64-port
+ #include <mach-o/dyld.h>
+-#include <dlfcn.h>
++#include <dlfcn.h>n#include <string.h> // mavergreen: strrchrn#include <stdio.h> // mavergreen: snprintfn#include <unistd.h> // mavergreen: access
+ #include <atomic>
+ #include <algorithm>
+ #include <vector>
+@@ -1912,6 +1915,26 @@
+       strcpy(ext, ".so");
+     sLTODylib = lib;
+ #endif
++#ifdef __APPLE__ // mavergreen: without -lto_library, find clang22's libLTO as the family's toolchain rule does --
++    // beside this ld's own install (<root>/cctools/bin/ld -> <root>/clang22/lib), then the installed root; never PATH
++    static char found[PATH_MAX] = "";
++    if (!strcmp(sLTODylib, "@rpath/libLTO.dylib")) {
++      char exe[PATH_MAX], real[PATH_MAX];
++      uint32_t size = sizeof(exe);
++      if (_NSGetExecutablePath(exe, &size) == 0 && realpath(exe, real) != NULL) {
++        char *slash = strrchr(real, '/');                      // <root>/cctools/bin
++        if (slash) { *slash = '\0'; slash = strrchr(real, '/'); }
++        if (slash) { *slash = '\0'; slash = strrchr(real, '/'); } // <root>/cctools -> <root>
++        if (slash) {
++          *slash = '\0';
++          snprintf(found, sizeof(found), "%s/clang22/lib/libLTO.dylib", real);
++          if (access(found, R_OK) == 0) sLTODylib = found;
++        }
++      }
++      if (!strcmp(sLTODylib, "@rpath/libLTO.dylib") && access("/usr/local/mavergreen/clang22/lib/libLTO.dylib", R_OK) == 0)
++        sLTODylib = "/usr/local/mavergreen/clang22/lib/libLTO.dylib";
++    }
++#endif
+     void *handle = ::dlopen(sLTODylib, RTLD_LAZY);
+ #ifndef __APPLE__ // ld64-port
+     if (!handle)

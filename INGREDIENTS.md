@@ -40,11 +40,22 @@ clang-22's locked Ubuntu 22.04 container, through `build/build-release.sh`, and 
   `0001` stops `configure` from searching `/usr/local` and `/usr/pkg` on a native build, so a box's
   own libraries never reach the tools. `0002` makes `ld -v` say where the modified source is, as the
   APSL asks, in place of the time of the build. `0003` gives ld64's `__cxa_atexit` override the exception
-  specification the 11.3 SDK's `<cxxabi.h>` declares, so the arm64 build compiles. `patches/libdispatch/` keeps libdispatch's warnings from
+  specification the 11.3 SDK's `<cxxabi.h>` declares, so the arm64 build compiles. `0004` has ld64,
+  given no `-lto_library`, look for clang22's `libLTO.dylib` beside its own install
+  (`<root>/cctools/bin/ld` finds `<root>/clang22/lib`), then under `/usr/local/mavergreen/clang22/lib`, and
+  never on `PATH`, so it survives a moved prefix and an unpacked tree. `patches/libdispatch/` keeps libdispatch's warnings from
   being errors: upstream builds with `-Werror`, and clang22 warns where upstream's compiler does not. A changed APSL file says so, with the date, in its
   licence header.
-- **Off:** libtapi (the 10.9 SDK has no `.tbd` stubs to read), LTO (there is no libLTO to load) and
-  so xar and llvm-config.
+- **Off:** libtapi (the 10.9 SDK has no `.tbd` stubs to read) and xar. LTO is off for mac-arm64 (there
+  is no arm64 libLTO to load) and, for now, linux-x86_64: clang22's Linux tarball ships no `libLTO.so`.
+  That is a degraded host, not a choice; revisit when clang22 ships one (queued for 22.1.8-mavericks.39),
+  and adopt it.
+- **LTO, Mac x86_64:** configure finds `llvm-c/lto.h` and `libLTO.dylib` in the pinned clang22's Mac
+  payload through a two-answer `llvm-config` shim. ld64 only `dlopen`s libLTO, when it meets bitcode or
+  `ld -v`, so cctools does not require clang22: without it, `-flto` output fails to link and says why.
+  The build strips the `LC_RPATH` configure would bake in, and builds `ObjectDump` without LTO, since it
+  would link `-lLTO` outright. A link through `--ld-path` bypasses clang22's `portable-ld`, so it names
+  clang22's libc++ itself (`-Wl,-load_hidden,<clang22>/lib/libc++.a -lc++abi`).
 - **Mac, x86_64:** for Mac OS X 10.9, against the 10.9 SDK, with clang22's cfgs on: they bring
   Recaulk's headers and `librecaulk.a`, and clang22's own libc++, which ld64's C++20 needs.
 - **Mac, arm64:** for macOS 11, against the 11.3 SDK and its own libc++, with the cfgs off (they target
@@ -65,7 +76,9 @@ clang-22's locked Ubuntu 22.04 container, through `build/build-release.sh`, and 
   assembles `tests/fixtures/kext/hello.s` with `as`, links it with `ld -kext`, and requires an
   `MH_KEXT_BUNDLE` holding only the load commands 10.9's kxld accepts. In the 10.9 VM,
   `tests/kext-load-test.sh` has kxld link that kext, then loads and unloads it.
-  `tests/kext-fixture-test.sh` keeps `hello.s` what clang22 makes of `hello.c`.
+  `tests/kext-fixture-test.sh` keeps `hello.s` what clang22 makes of `hello.c`. `tests/smoke-test.sh` also refuses any `LC_RPATH`.
+  In the 10.9 VM, with the pinned clang22 installed, `tests/lto-test.sh` links C and C++ built with
+  `-flto`, runs them, and checks where ld64 finds libLTO.
 
 ## How the pkg is made
 

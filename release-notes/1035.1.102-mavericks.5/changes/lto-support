@@ -1,0 +1,1 @@
+ld links -flto objects with clang22's libLTO on Mac OS X 10.9, finding it beside cctools or in clang22's usual place; Linux follows when clang22 ships libLTO.
