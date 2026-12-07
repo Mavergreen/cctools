@@ -105,6 +105,10 @@ repackage cut deliberately (`workflow_dispatch` with `local_release=true`).
 - make: components/make/version
 - libdispatch: components/libdispatch/version
 
+## Trust
+
+- trust: none: Mach-O tools; no TLS
+
 ## Conformance deviations
 
 - arm64:usr/local/mavergreen/cctools/bin/*: cctools is a developer tool that links and inspects
