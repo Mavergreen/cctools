@@ -44,34 +44,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          mode="$(sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
-          full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product cctools --mode "$mode")"
-          minted=no; git rev-parse -q --verify "refs/tags/$full" >/dev/null && minted=yes
-          rel=no
-          # spec: SKILL.md "Release workflow" -- only a push to main or an explicit dispatch publishes
-          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
-            push:refs/heads/main)
-              if [ "$mode" = local ] || [ "$minted" = no ]; then rel=yes; fi ;;
-            workflow_dispatch:*)
-              if [ "$mode" = local ] || [ "$minted" = no ]; then
-                rel=yes
-              else
-                # spec: SKILL.md "A release is a declared state, not an event" -- a dispatch that is not a
-                #       repackage publishes only a declared state no release carries yet, as N+1
-                digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
-                answer="$(sh "$SHIPYARD_SCRIPTS/release-needed.sh" --digest "$digest" --version "$full" --repo "$GITHUB_REPOSITORY")"
-                echo "release-needed: $answer"
-                if [ "$answer" = PUBLISH ]; then
-                  mode=local
-                  full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product cctools --mode "$mode")"
-                  rel=yes
-                fi
-              fi ;;
-          esac
+          # spec: shipyard scripts/release-decision.sh -- the one publish decision (QUEUE 230): a new upstream, a
+          #       local_release dispatch, a declared state no release carries, or own code changed since the
+          #       release carrying it; the push run publishes it itself, so nothing else dispatches a repackage
+          sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product cctools --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/decision"
+          cat "$RUNNER_TEMP/decision"
+          get() { sed -n "s/^$1=//p" "$RUNNER_TEMP/decision"; }
+          full="$(get version)"; rel="$(get publish)"; mode="$(get mode)"
           sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product cctools --version "$full" --sha "$GITHUB_SHA" \
             --mode "$mode" --publishing "$rel"
           { echo "full=$full"; echo "release=$rel"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"
-          echo "version=$full publish=$rel mode=$mode"
 
   build:
     needs: version-check

@@ -108,8 +108,9 @@ universal app. Its public key is the family's, in `updater/ed25519_key.pub`.
 
 ## Declared state
 
-Not ingredients: the build scripts and `patches/` are this repo's own recipe. A change there is a
-repackage cut deliberately (`workflow_dispatch` with `local_release=true`).
+Not ingredients: the build scripts and `patches/` are this repo's own recipe. A change there since the
+last release is released by the push that brings it (shipyard's `release-decision.sh`), as the next
+`-mavericks.N`. `components/longboat/version` is left out on purpose: it only feeds the VM's LTO test.
 
 - upstream: UPSTREAM_VERSION
 - cctools-port: components/cctools-port/version
