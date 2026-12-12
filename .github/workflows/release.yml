@@ -65,6 +65,8 @@ jobs:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - name: Stage shipyard's package installers into the container's build context
+        run: sh "$SHIPYARD_SCRIPTS/stage-apt-debs.sh" build/linux
       - name: Record the pre-build tree
         run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh" --record
       - name: The locked build container

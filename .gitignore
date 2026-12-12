@@ -4,3 +4,7 @@
 ._*
 .superpowers/
 /.idea/
+# Staged before each Linux image build by shipyard's stage-apt-debs.sh; shipyard owns them.
+/build/linux/apt-sources.sh
+/build/linux/fetch-debs.sh
+/build/linux/*.pem

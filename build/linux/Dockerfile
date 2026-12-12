@@ -1,23 +1,17 @@
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
-COPY packages.lock apt-snapshot isrg-root-x1.pem /tmp/
-# platform: Ubuntu's live archive drops a package's old version from its index on every update, so
-#           an exact-version lock against it broke on each security update (ca-certificates,
-#           2026-11-03 and 2026-11-07). The snapshot archive at the pinned timestamp keeps every locked
-#           version installable; moving it is a deliberate bump, with packages.lock regenerated.
-# platform: the snapshot archive serves only https (plain http answers 301), and the base image has no
-#           CA bundle. apt verifies it against ISRG Root X1, the root its Let's Encrypt chain ends at,
-#           committed beside this file, so the build neither depends on the runner's store nor skips
-#           verification.
-#           apt-get update only warns on a failed fetch unless told otherwise.
-RUN snap="$(cat /tmp/apt-snapshot)" && \
-    echo 'Acquire::https::snapshot.ubuntu.com::CaInfo "/tmp/isrg-root-x1.pem";' \
-      > /etc/apt/apt.conf.d/99snapshot-ca && \
-    sed -i -E "s#https?://(archive|security)\.ubuntu\.com/ubuntu/?#https://snapshot.ubuntu.com/ubuntu/$snap/#" \
-      /etc/apt/sources.list && \
-    ! grep -E '^deb .*(archive|security)\.ubuntu\.com' /etc/apt/sources.list && \
-    apt-get update --error-on=any && \
-    DEBIAN_FRONTEND=noninteractive xargs -r apt-get install -y --no-install-recommends < /tmp/packages.lock && \
+# The .pem roots, apt-sources.sh and fetch-debs.sh are shipyard's, staged by stage-apt-debs.sh.
+COPY packages.lock packages.debs apt-snapshot isrg-root-x1.pem digicert-global-root-g2.pem \
+     apt-sources.sh fetch-debs.sh /tmp/
+# platform: Ubuntu's live archive drops a package's old version from its index on every update, and
+#           the snapshot archive has outages (2026-11/12). The locked versions are installed from .debs
+#           checked against the SHA256s in packages.debs, which shipyard's lock-debs.sh read from the
+#           snapshot's signed index at build/linux/apt-snapshot; any source may serve them, and apt
+#           never reads an index here. Moving the snapshot is a deliberate bump, with packages.lock and
+#           packages.debs regenerated (both clang-22's, copied).
+RUN sh /tmp/apt-sources.sh "$(cat /tmp/apt-snapshot)" /tmp && \
+    sh /tmp/fetch-debs.sh "$(cat /tmp/apt-snapshot)" /tmp/packages.debs /tmp/debs && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/debs/*.deb && \
     dpkg-query -W -f='${binary:Package}=${Version}\n' | LC_ALL=C sort > /tmp/actual.lock && \
     diff -u /tmp/packages.lock /tmp/actual.lock && \
-    rm -rf /var/lib/apt/lists/*
+    rm -rf /tmp/debs /var/lib/apt/lists/*

@@ -12,7 +12,7 @@ An *ingredient* is an input to the product; the *own upstream* is the thing this
 | GNU Make (runs the Mac build; 10.9 has none without the Command Line Tools) | `components/make/version` | ✅ `github-releases` on `Mavergreen/make` | repackage |
 | swift-corelibs-libdispatch, with its BlocksRuntime (linked statically into the Linux tools) | `components/libdispatch/version` (tag and commit), with its tarball SHA-256 in `components/libdispatch/sha256` | ✅ `github-tags`, capped below 6.3, which needs CMake 3.26 (the container has 3.22); the SHA-256 moves by hand | repackage |
 | MacOSX10.9 and 11.3 SDKs, Sparkle framework | `Mavergreen/shipyard@v1` | ✅ github-actions manager tracks the tag | `@v1` is a moving tag, so content moves without a path changing |
-| The Linux build container (Ubuntu 22.04 and its packages) | `build/linux/base-image`, `apt-snapshot`, `packages.lock` (clang-22's, copied) | none; moved by hand, with clang-22's | repackage |
+| The Linux build container (Ubuntu 22.04 and its packages) | `build/linux/base-image`, `apt-snapshot`, `packages.lock` (clang-22's, copied, plus cpio), and `packages.debs`, which shipyard's `lock-debs.sh` writes from them; installed by hash with shipyard's `apt-sources.sh` and `fetch-debs.sh` | none; moved by hand, with clang-22's | repackage |
 
 **Digests Renovate cannot write.** A bump of cctools-port or libdispatch fails its build at
 the fetch, naming the digest it got, until someone writes it on the branch, so those two never
