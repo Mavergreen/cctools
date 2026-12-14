@@ -161,7 +161,7 @@ jobs:
           sudo tar -C /opt/mavergreen -xzf "dist/cctools-$V-linux-x86_64.tar.gz"
           CCT_STAGE=/ sh tests/smoke-test.sh
 
-  vm-test:
+  on-mavericks:
     needs: [version-check, build]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || startsWith(github.head_ref, 'renovate/')
     runs-on: ubuntu-latest
@@ -230,7 +230,7 @@ jobs:
     secrets: { SPARKLE_PRIVATE_KEY: "${{ secrets.SPARKLE_PRIVATE_KEY }}" }
 
   publish:
-    needs: [version-check, build, linux-smoke, vm-test, modern-smoke, scan]
+    needs: [version-check, build, linux-smoke, on-mavericks, modern-smoke, scan]
     if: needs.version-check.outputs.publish == 'yes'
     permissions: { contents: write }
     uses: Mavergreen/shipyard/.github/workflows/publish-release.yml@v1
@@ -250,7 +250,7 @@ jobs:
   required:
     name: required (release)
     if: always()
-    needs: [version-check, build, linux-smoke, vm-test, modern-smoke, scan, publish, retry]
+    needs: [version-check, build, linux-smoke, on-mavericks, modern-smoke, scan, publish, retry]
     runs-on: ubuntu-latest
     steps:
       - uses: Mavergreen/shipyard/.github/actions/required-gate@v1
