@@ -174,20 +174,14 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v8
         with: { name: mavergreen-cctools, path: dist }
-      # spec: INGREDIENTS.md "How cctools is built" -- the LTO test needs the pinned clang22 (its libLTO), which
-      #       needs libcxx22 and, for its preinstall, the 10.9 SDK that longboat installs
-      - name: Fetch the pinned clang22 and longboat for the LTO test
-        env:
-          GH_TOKEN: ${{ github.token }}
+      # spec: INGREDIENTS.md "How cctools is built" -- the LTO test needs the pinned clang22 (its libLTO), whose
+      #       requires (libcxx22, and the 10.9 SDK that longboat provisions) install.sh installs first
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - name: Fetch the pinned clang22 and longboat for the LTO test, with their requires
         run: |
           set -eu
-          get() { d=pkgs/$1; mkdir -p "$d"; gh release download "$3" -R "Mavergreen/$1" -p "$2" -p SHA256SUMS -D "$d"
-                  (cd "$d" && grep -F "$2" SHA256SUMS | sha256sum -c -) && rm "$d/SHA256SUMS"; }
-          cv="$(tr -d '[:space:]' < components/clang22/version)"
-          get clang-22 "libcxx22-$cv.pkg" "$cv"
-          get clang-22 "mavericks-clang-22-native-$cv.pkg" "$cv"
-          lb="$(tr -d '[:space:]' < components/longboat/version)"
-          get longboat "longboat-$lb.pkg" "$lb"
+          pin() { tr -d '[:space:]' < "components/$1/version"; }
+          sh "$SHIPYARD_SCRIPTS/install-products.sh" --fetch-to deps "longboat@$(pin longboat)" "clang22@$(pin clang22)"
       - name: Install the pkg on Mac OS X 10.9, link a kext with it, have the kernel load it, and link -flto
         uses: Mavergreen/mavericks-vm@v1
         env:
@@ -203,10 +197,7 @@ jobs:
             /usr/local/bin/mavergreen check || exit 1
             CCT_STAGE=/ sh tests/smoke-test.sh || exit 1
             sudo CCT_STAGE=/ sh tests/kext-load-test.sh || exit 1
-            i() { sudo -n installer -pkg "$1" -target / > /dev/null || { tail -30 /var/log/install.log; exit 1; }; }
-            i pkgs/longboat/longboat-*.pkg
-            sudo -n /usr/local/mavergreen/bin/longboat sdk install 10.9 > longboat.log 2>&1 || { cat longboat.log; exit 1; }
-            i pkgs/clang-22/libcxx22-*.pkg; i pkgs/clang-22/mavericks-clang-22-native-*.pkg
+            sh deps/install.sh || { tail -30 /var/log/install.log; exit 1; }
             CCT_STAGE=/ sh tests/lto-test.sh
 
   modern-smoke:
