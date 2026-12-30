@@ -94,18 +94,13 @@ cc="$clang22/bin/clang $flags"
 cxx="$clang22/bin/clang++ $flags${cxx_extra:+ $cxx_extra}"
 case "$variant" in mac-*) ldflags="-Wl,-oso_prefix,." ;; *) ldflags="" ;; esac
 # spec: INGREDIENTS.md "How cctools is built" -- no libtapi (the 10.9 SDK has no .tbd stubs); LTO only for
-#       mac-x86_64, against the pinned clang22's own lto.h and libLTO.dylib (its Mac payload, fetched on any host)
+#       mac-x86_64, against the pinned llvm22's lto.h and libLTO.dylib (its Mac payload, fetched on any host)
 lto="--disable-lto-support"
 if [ "$variant" = mac-x86_64 ]; then
-  mc="$clang22"
-  if [ ! -f "$mc/lib/libLTO.dylib" ] || [ ! -f "$mc/include/llvm-c/lto.h" ]; then
-    cv="$(tr -d '[:space:]' < "$root/components/clang22/version")"
-    mc="$work/mac-clang22"
-    sh "$SHIPYARD_SCRIPTS/fetch_product_pkg.sh" --asset "mavericks-clang-22-native-$cv.pkg" clang22 "$cv" "$mc" >&2 \
-      || die "cannot fetch clang22 $cv's Mac payload for libLTO"
-  fi
+  # spec: INGREDIENTS.md "How cctools is built" -- use the Mac prefix even on Linux.
+  mc="$(cd "$clang22/../llvm22" && pwd -P)" || die "missing llvm22 beside $clang22"
   for f in lib/libLTO.dylib include/llvm-c/lto.h include/llvm/Config/llvm-config.h; do
-    [ -f "$mc/$f" ] || die "clang22's Mac payload at $mc lacks $f"
+    [ -f "$mc/$f" ] || die "llvm22's Mac payload at $mc lacks $f"
   done
   # platform: configure asks llvm-config only for these two directories; the shim answers from that payload
   printf '#!/bin/sh\ncase "$1" in --includedir) echo %s/include ;; --libdir) echo %s/lib ;; *) exit 1 ;; esac\n' "$mc" "$mc" > "$work/llvm-config"
