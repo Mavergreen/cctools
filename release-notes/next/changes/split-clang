@@ -1,0 +1,1 @@
+The Mavericks linker now builds against the Mac LTO library from the LLVM package paired with Clang.

@@ -50,8 +50,8 @@ clang-22's locked Ubuntu 22.04 container, through `build/build-release.sh`, and 
   is no arm64 libLTO to load) and, for now, linux-x86_64: clang22's Linux tarball ships no `libLTO.so`.
   That is a degraded host, not a choice; revisit when clang22 ships one (queued for 22.1.8-mavericks.39),
   and adopt it.
-- **LTO, Mac x86_64:** configure finds `llvm-c/lto.h` and `libLTO.dylib` in the pinned clang22's Mac
-  payload through a two-answer `llvm-config` shim. ld64 only `dlopen`s libLTO, when it meets bitcode or
+- **LTO, Mac x86_64:** configure finds `llvm-c/lto.h` and `libLTO.dylib` in the Mac payload of
+  clang22’s pinned llvm22 sibling through a two-answer `llvm-config` shim. ld64 only `dlopen`s libLTO, when it meets bitcode or
   `ld -v`, so cctools does not require clang22: without it, `-flto` output fails to link and says why.
   The build strips the `LC_RPATH` configure would bake in, and builds `ObjectDump` without LTO, since it
   would link `-lLTO` outright. A link through `--ld-path` bypasses clang22's `portable-ld`, so it names
